@@ -4,6 +4,8 @@ A next-generation WAF powered by DistilBERT that understands the *intent* of HTT
 
 ## Architecture
 
+![TransformerWAF Architecture](docs/images/architecture.png)
+
 ```
 Internet → [Reverse Proxy / TLS Termination]
                ↓
