@@ -6,15 +6,6 @@ A next-generation WAF powered by DistilBERT that understands the *intent* of HTT
 
 ![TransformerWAF Architecture](docs/images/architecture.png)
 
-```
-Internet → [Reverse Proxy / TLS Termination]
-               ↓
-         [Fast-Path Filter] ── block → Log
-               ↓ (pass)
-         [DistilBERT Engine] ── malicious → Block + Log
-               ↓ (benign)
-         [Internal Web Server]
-```
 
 ## Project Structure
 
