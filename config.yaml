@@ -1,0 +1,116 @@
+# TransformerWAF Configuration
+# ==============================
+
+waf:
+  # "shadow" = log only, "active" = block malicious requests
+  mode: shadow
+
+  # Confidence threshold above which a request is blocked (0.0 - 1.0)
+  block_threshold: 0.85
+
+  # Anomaly score threshold (secondary signal)
+  anomaly_threshold: 0.75
+
+engine:
+  host: "0.0.0.0"
+  port: 8000
+  model_path: "./models/distilbert-waf"
+  base_model: "distilbert-base-uncased"
+  max_token_length: 256
+  device: "cpu"           # "cuda" for GPU inference
+  batch_size: 1           # real-time single inference
+  cache_size: 1000        # LRU cache for repeated payloads
+
+proxy:
+  listen_host: "0.0.0.0"
+  listen_port: 8080
+  target_host: "localhost"
+  target_port: 3000
+  tls_cert: "./proxy/certs/waf.crt"
+  tls_key:  "./proxy/certs/waf.key"
+  engine_url: "http://localhost:8000"
+
+fast_filter:
+  enabled: true
+  # IP blocklist (CIDR notation supported)
+  blocked_ips:
+    - "192.0.2.0/24"
+  # Hardcoded known-bad exact strings (pre-NLP triage)
+  blocked_patterns:
+    - "'; DROP TABLE"
+    - "<script>alert\\("
+    - "../../../etc/passwd"
+    - "cmd.exe /c"
+    - "eval\\(base64_decode"
+  # Rate limiting (requests per second per IP)
+  rate_limit: 100
+
+training:
+  dataset_path: "./data/waf_dataset.csv"
+  output_dir: "./models/distilbert-waf"
+  epochs: 3
+  batch_size: 16
+  learning_rate: 2.0e-5
+  warmup_steps: 100
+  weight_decay: 0.01
+  eval_split: 0.15
+  seed: 42
+
+logging:
+  level: "INFO"
+  log_file: "./logs/waf.jsonl"
+  console: true
+  # Send alerts for high-severity blocks
+  alert_threshold: 0.95
+
+rate_limiter:
+  token_bucket:
+    enabled: true
+    capacity: 20            # max burst size (tokens)
+    refill_rate: 5.0        # tokens refilled per second
+  sliding_window:
+    enabled: true
+    max_requests: 100       # max requests per window
+    window_seconds: 60.0    # window duration in seconds
+  whitelist:
+    - "127.0.0.1"
+    - "::1"
+
+threat_intel:
+  enabled: false            # set true to enable live feed polling
+  offline_mode: false       # true = use cached feeds only (no HTTP)
+  cache_dir: "./data/threat_intel_cache"
+  feeds:
+    - name: "feodo_tracker"
+      url: "https://feodotracker.abuse.ch/downloads/ipblocklist.json"
+      format: "feodo"
+      refresh_interval_seconds: 3600
+      enabled: true
+      description: "Feodo Tracker — botnet C2 servers"
+    - name: "emerging_threats"
+      url: "https://rules.emergingthreats.net/blockrules/compromised-ips.txt"
+      format: "plain_ip"
+      refresh_interval_seconds: 7200
+      enabled: true
+      description: "Emerging Threats — compromised hosts"
+    - name: "tor_exit_nodes"
+      url: "https://check.torproject.org/torbulkexitlist"
+      format: "plain_ip"
+      refresh_interval_seconds: 1800
+      enabled: false        # disable by default; enable for stricter mode
+      description: "Tor Project exit node list"
+
+outbound_detector:
+  enabled: true
+  max_body_scan_bytes: 65536     # scan up to 64 KB of response body
+  large_response_threshold_kb: 1024
+  strip_server_header: true
+  blocked_external_domains: []   # add known C2 domains here
+
+labels:
+  0: "BENIGN"
+  1: "SQLI"
+  2: "XSS"
+  3: "LFI"
+  4: "CMDI"
+  5: "ANOMALY"

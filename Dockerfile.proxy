@@ -1,0 +1,34 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir mitmproxy httpx fastapi uvicorn pyyaml structlog rich
+
+COPY proxy/ ./proxy/
+COPY scripts/shadow_mode.py ./scripts/shadow_mode.py
+COPY config.yaml .
+
+RUN mkdir -p proxy/certs logs
+
+# Generate self-signed cert for TLS interception
+RUN openssl req -x509 -newkey rsa:4096 -keyout proxy/certs/waf.key \
+    -out proxy/certs/waf.crt -days 365 -nodes \
+    -subj "/C=US/O=TransformerWAF/CN=waf-proxy"
+
+RUN useradd -m -u 1001 wafuser && chown -R wafuser:wafuser /app
+USER wafuser
+
+EXPOSE 8080
+
+ENV WAF_ENGINE_URL=http://waf-engine:8000
+ENV WAF_TARGET_URL=http://target-app:80
+
+CMD ["python", "scripts/shadow_mode.py", \
+     "--engine", "${WAF_ENGINE_URL}", \
+     "--target", "${WAF_TARGET_URL}", \
+     "--port", "8080"]

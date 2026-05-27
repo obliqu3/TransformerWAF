@@ -1,0 +1,112 @@
+version: "3.9"
+
+# TransformerWAF Full Stack
+# Usage: docker-compose up
+#
+# Services:
+#   waf-engine   — FastAPI DistilBERT inference engine
+#   waf-proxy    — Reverse proxy / interception layer
+#   prometheus   — Metrics collection
+#   grafana      — Dashboard visualisation
+#   target-app   — Example target web application (nginx demo)
+
+services:
+
+  # ── WAF AI Engine ──────────────────────────────────────────────────────────
+  waf-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    container_name: waf-engine
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config.yaml:/app/config.yaml:ro
+    environment:
+      - WAF_CONFIG=/app/config.yaml
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - waf-net
+
+  # ── Shadow Mode Proxy ──────────────────────────────────────────────────────
+  waf-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    container_name: waf-proxy
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./proxy/certs:/app/certs:ro
+      - ./config.yaml:/app/config.yaml:ro
+    environment:
+      - WAF_ENGINE_URL=http://waf-engine:8000
+      - WAF_TARGET_URL=http://target-app:80
+    depends_on:
+      waf-engine:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - waf-net
+
+  # ── Example Target Application (nginx) ─────────────────────────────────────
+  target-app:
+    image: nginx:alpine
+    container_name: waf-target
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+    networks:
+      - waf-net
+
+  # ── Prometheus ─────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: waf-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+    networks:
+      - waf-net
+
+  # ── Grafana ────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: waf-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=waf-admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./docker/grafana-dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/grafana-datasources:/etc/grafana/provisioning/datasources:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    networks:
+      - waf-net
+
+volumes:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  waf-net:
+    driver: bridge
